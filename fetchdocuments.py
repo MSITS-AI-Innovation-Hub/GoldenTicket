@@ -1,0 +1,44 @@
+import boto3 #official AWS SDK for Python (Boto3) to interact with AWS services, including S3.
+import os #provides a way of using operating system dependent functionality, such as file and directory operations.
+
+BUCKET_NAME = 'mda-helpdesk-poc-docs' #S3 bucket name where the data is stored.
+DOWNLOAD_DIR = 'data/raw' #local directory where the downloaded files will be stored.
+
+def download_pdfs_from_s3(): #function to download PDF files from the specified S3 bucket.
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True) #create the download directory if it doesn't exist.
+
+    print("Connecting to AWS S3...")
+    s3 = boto3.client('s3') #create an S3 client to interact with the S3 service.
+
+    try:
+        response = s3.list_objects_v2(Bucket=BUCKET_NAME) #Listing the objects in the specified S3 bucket.
+
+        # Check if the bucket is empty
+        if 'Contents' not in response:
+            print(f"The bucket '{BUCKET_NAME}' is currently empty.")
+            return
+        
+        #Looping thorught the items in bucket to get all the raw data files.
+        file_fetched_count = 0
+        for obj in response['Contents']:
+            file_key = obj['Key']
+            local_file_path = os.path.join(DOWNLOAD_DIR, file_key) # create a local file path for the fetched documents
+            
+            # Grab the directory part of the path and create it if it doesn't exist
+            local_file_dir = os.path.dirname(local_file_path)
+            os.makedirs(local_file_dir, exist_ok=True)
+
+            print(f"Downloading: {file_key}...")
+
+            s3.download_file(BUCKET_NAME, file_key, local_file_path) #getting the file from S3 and saving it to the local directory.
+            file_fetched_count += 1 #counting the number of fetched files.
+            
+        print(f"\nSuccess! Downloaded {file_fetched_count} PDF(s) to the '{DOWNLOAD_DIR}' folder.")
+
+    #Error Handling
+    except Exception as e:
+        print(f"An error occurred: {e}")
+
+if __name__ == "__main__":
+    download_pdfs_from_s3() #calling the function to start the download process.
+            
