@@ -1,6 +1,7 @@
 import os #importing os module to handle file paths and directories
 import re # Regular expression module for pattern matching in text processing
 from docx import Document
+from uploading_chunks_to_s3 import main as upload_s3_main # Importing the main function from uploading_chunks_to_s3.py to implement chunking then uploading chunks in S3 right after the cleaning process
 
 RAW_DIR = 'data/raw' # Directory containing raw documents fetched from S3
 CLEANED_DIR = 'data/cleaned' # Directory to store cleaned documents
@@ -56,5 +57,13 @@ def process_documents(): #processing the raw documents
 
     print(f"\nSuccess! Cleaned and saved {processed_count} documents to '{CLEANED_DIR}'.")
 
+def main():
+    if os.path.exists(RAW_DIR) and os.path.isdir(RAW_DIR): # Check if the raw directory exists and is a directory
+        process_documents() # Call the function to process the documents
+        print("Now running create_data_chunks")
+        upload_s3_main() # Call the main function from uploading_chunks_to_s3.py to implement chunking then uploading chunks in S3 right after the cleaning process
+    else:
+        print("Directory does NOT exist") # If the raw directory doesn't exist, print a message indicating that the directory is missing
+
 if __name__ == "__main__":
-    process_documents() #call the function to start processing the documents
+    main() # Call the main function to start the document processing workflow
