@@ -3,7 +3,7 @@ import os #provides a way of using operating system dependent functionality, suc
 from dotenv import load_dotenv #to load environment variables from a .env file, which is useful for keeping sensitive information like AWS credentials out of the codebase. 
 from clean_docs import main as clean_main
 
-# load_dotenv() #loads environment variables from a .env file into the system's environment variables, allowing you to keep sensitive information like AWS credentials out of your codebase.
+load_dotenv() #loads environment variables from a .env file into the system's environment variables, allowing you to keep sensitive information like AWS credentials out of your codebase.
 
 BUCKET_NAME = 'mda-helpdesk-poc-docs' #S3 bucket name where the data is stored.
 DOWNLOAD_DIR = 'data/raw' #local directory where the downloaded files will be stored.
@@ -12,7 +12,7 @@ def download_pdfs_from_s3(): #function to download PDF files from the specified 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True) #create the download directory if it doesn't exist.
 
     print("Connecting to AWS S3...")
-    s3 = boto3.client('s3') #create an S3 client to interact with the S3 service.
+    s3 = boto3.client('s3', region_name=os.getenv('AWS_DEFAULT_REGION')) #create an S3 client to interact with the S3 service.
 
     try:
         response = s3.list_objects_v2(Bucket=BUCKET_NAME) #Listing the objects in the specified S3 bucket.
