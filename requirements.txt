@@ -9,9 +9,6 @@ unstructured[pdf]>=0.12.0
 beautifulsoup4>=4.12.0
 langchain-text-splitters>=0.0.1
 
-# --- Utilities ---
-python-dotenv>=1.0.0
-
 # ----Data cleaning---
 boto3
 PyPDF2
@@ -19,3 +16,9 @@ python-docx
 
 # ---ENvironment variable___
 python-dotenv
+
+# --- API development ---
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.6.0
+python-multipart>=0.0.7

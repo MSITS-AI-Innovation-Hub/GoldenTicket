@@ -1,7 +1,10 @@
 import os #importing os module to handle file paths and directories
 import re # Regular expression module for pattern matching in text processing
+import logging #importing logging module to handle logging
 from docx import Document
 from uploading_chunks_to_s3 import main as upload_s3_main # Importing the main function from uploading_chunks_to_s3.py to implement chunking then uploading chunks in S3 right after the cleaning process
+
+logger = logging.getLogger(__name__)
 
 RAW_DIR = 'data/raw' # Directory containing raw documents fetched from S3
 CLEANED_DIR = 'data/cleaned' # Directory to store cleaned documents
@@ -19,14 +22,14 @@ def process_documents(): #processing the raw documents
     os.makedirs(CLEANED_DIR, exist_ok=True) #if no folder exists, create a cleaned directory to store the cleaned documents
     processed_count = 0 #keep track of how many documents have been processed
 
-    print("Scanning for documents...")
+    logger.info("Scanning for documents...")
 
     for root, dirs, files in os.walk(RAW_DIR): #checking through the raw directory which might have multiple subdirectories
         for file in files:
             if file.lower().endswith('.docx'): #only process .docx files
                 raw_file_path = os.path.join(root, file) #get the full path of the raw document
                 
-                print(f"Processing: {raw_file_path}...")
+                logger.info(f"Processing: {raw_file_path}...")
 
                 try:
                     doc = Document(raw_file_path) # Load the .docx file using python-docx
@@ -41,7 +44,7 @@ def process_documents(): #processing the raw documents
 
                     # Skip if the document was basically empty
                     if not normalized_text:
-                        print(f"  -> Skipped (No usable text found).")
+                        logger.warning(f"  -> Skipped (No usable text found).")
                         continue
 
                     new_filename = file.replace('.docx', '.txt') # Change the file extension to .txt for the cleaned version
@@ -53,9 +56,9 @@ def process_documents(): #processing the raw documents
                     processed_count += 1 # Increment the count of processed documents
 
                 except Exception as e:
-                    print(f"Error processing {file}: {e}")
+                    logger.error(f"Error processing {file}: {e}")
 
-    print(f"\nSuccess! Cleaned and saved {processed_count} documents to '{CLEANED_DIR}'.")
+    logger.info(f"\nSuccess! Cleaned and saved {processed_count} documents to '{CLEANED_DIR}'.")
 
 def main():
     if os.path.exists(RAW_DIR) and os.path.isdir(RAW_DIR): # Check if the raw directory exists and is a directory
