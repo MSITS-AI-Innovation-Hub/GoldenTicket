@@ -13,15 +13,11 @@ DOWNLOAD_DIR = 'data/raw' #local directory where the downloaded files will be st
 
 def download_pdfs_from_s3(): #function to download PDF files from the specified S3 bucket.
     os.makedirs(DOWNLOAD_DIR, exist_ok=True) #create the download directory if it doesn't exist.
-
-<<<<<<< HEAD
-    print("Connecting to AWS S3...")
-    s3 = boto3.client('s3', region_name=os.getenv('AWS_DEFAULT_REGION')) #create an S3 client to interact with the S3 service.
-=======
+    
     logger.info("Connecting to AWS S3...")
-    s3 = boto3.client('s3') #create an S3 client to interact with the S3 service.
->>>>>>> bec5c57 (added and used dotenv to access s3 bucket name for better security and replaced normal print statements with logger)
-
+    
+    s3 = boto3.client('s3', region_name=os.getenv('AWS_DEFAULT_REGION')) #create an S3 client to interact with the S3 service.
+    
     try:
         response = s3.list_objects_v2(Bucket=BUCKET_NAME) #Listing the objects in the specified S3 bucket.
 

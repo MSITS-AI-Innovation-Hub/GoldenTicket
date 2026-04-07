@@ -3,10 +3,8 @@ import os
 from langchain_community.document_loaders import DirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-<<<<<<< HEAD
-=======
+
 logger = logging.getLogger(__name__)
->>>>>>> bec5c57 (added and used dotenv to access s3 bucket name for better security and replaced normal print statements with logger)
 
 def get_processed_chunks(data_path = "./data/cleaned"):
     """Loads and splits documents from the specified directory."""
@@ -33,9 +31,4 @@ def get_processed_chunks(data_path = "./data/cleaned"):
 if __name__ == "__main__":
     all_chunks = get_processed_chunks()
     if all_chunks:
-<<<<<<< HEAD
-        print(f"Preview Metadata: {all_chunks[1].metadata}")
-    
-=======
         logger.info(f"Preview Metadata: {all_chunks[1].metadata}")
->>>>>>> bec5c57 (added and used dotenv to access s3 bucket name for better security and replaced normal print statements with logger)
