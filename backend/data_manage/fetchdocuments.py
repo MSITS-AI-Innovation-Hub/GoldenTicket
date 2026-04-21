@@ -8,7 +8,7 @@ load_dotenv() #loads environment variables from a .env file into the system's en
 
 logger = logging.getLogger(__name__)
 
-BUCKET_NAME = 'mda-helpdesk-poc-docs' #S3 bucket name where the data is stored.
+BUCKET_NAME = os.getenv("S3_BUCKET_NAME") #S3 bucket name where the data is stored.
 DOWNLOAD_DIR = 'data/raw' #local directory where the downloaded files will be stored.
 
 def download_pdfs_from_s3(): #function to download PDF files from the specified S3 bucket.
