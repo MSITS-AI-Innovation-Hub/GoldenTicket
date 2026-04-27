@@ -40,10 +40,20 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# 5. Include your Routers (Commented out for now until you create them)
-# Once you create backend/api/chat.py, you will uncomment these lines to attach the routes:
-# from api.chat import router as chat_router
-# app.include_router(chat_router, prefix="/api/v1/chat", tags=["Chatting"])
+# 5. Include your Routers
+# Each router is a group of related endpoints. We mount them at specific URL prefixes.
+#   - /api/v1/chat   → handles user questions (chat.py)
+#   - /api/v1/tickets → lets you view escalated tickets (tickets.py)
+from api.chat import router as chat_router
+from api.tickets import router as tickets_router
+
+app.include_router(chat_router, prefix="/api/v1/chat", tags=["Chat"])
+app.include_router(tickets_router, prefix="/api/v1/tickets", tags=["Tickets"])
+
+@app.get("/")
+async def root():
+    """Redirects the root URL to the interactive Swagger UI docs."""
+    return RedirectResponse(url="/docs")
 
 # 6. Basic Health Check Endpoint
 @app.get("/health")
@@ -55,3 +65,10 @@ def health_check():
         "project": "MDA AI Helpdesk PoC",
         "message": "The API is up and running successfully!"
     }
+
+# 7. Allow running with `python3 main.py` directly
+# The "if __name__" guard means this block ONLY runs when you execute
+# the file directly (python3 main.py), NOT when it's imported by another file.
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
