@@ -1,10 +1,8 @@
 import boto3 #official AWS SDK for Python (Boto3) to interact with AWS services, including S3.
 import logging #for structured logging of the download process.
 import os #provides a way of using operating system dependent functionality, such as file and directory operations.
-from dotenv import load_dotenv #to load environment variables from a .env file, which is useful for keeping sensitive information like AWS credentials out of the codebase. 
+import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from clean_docs import main as clean_main
-
-load_dotenv() #loads environment variables from a .env file into the system's environment variables, allowing you to keep sensitive information like AWS credentials out of your codebase.
 
 logger = logging.getLogger(__name__)
 

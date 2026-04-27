@@ -1,17 +1,13 @@
 import os  # For accessing environment variables
 import logging  # For structured logging of the upload process
-from dotenv import load_dotenv      # For loading environment variables from a .env file
 import boto3  # AWS SDK for Python to interact with S3
 import json  # For converting Python objects to JSON format
 import io  # For handling in-memory file operations
 import os  # For file and directory operations
 import shutil  # For high-level file operations like copying and moving files
+import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from datetime import datetime  # For timestamping the S3 keys
-from dotenv import load_dotenv #to load environment variables from a .env file, which is useful for keeping sensitive information like AWS credentials out of the codebase. 
 from create_data_chunks import get_processed_chunks # Import the function to get processed chunks from create_data_chunks.py
-
-# Load secrets from .env
-load_dotenv()
 
 # Setup the structured logger
 logging.basicConfig(

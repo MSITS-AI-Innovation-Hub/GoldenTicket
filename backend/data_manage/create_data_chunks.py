@@ -1,5 +1,6 @@
-import logging
 import os
+import logging
+import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from langchain_community.document_loaders import DirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
