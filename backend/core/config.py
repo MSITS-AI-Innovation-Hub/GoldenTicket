@@ -13,4 +13,4 @@ logging.basicConfig(
 
 # Confidence threshold for escalation — defined here as the single source of truth.
 # If the AI's confidence is below this number, the query is escalated to the ticketing system.
-ESCALATION_THRESHOLD: float = 0.75
+ESCALATION_THRESHOLD: float = 0.70

@@ -127,5 +127,50 @@ def process_ingestion_folder():
     print(f"Total Successfully Indexed: {processed_count}")
     print(f"Total Errors/Skipped: {error_count}")
 
+def setup_opensearch_index():
+    """Creates the index with explicit k-NN mappings if it doesn't exist."""
+    
+    # Check if the index already exists
+    if os_client.indices.exists(index=INDEX_NAME):
+        print(f"[*] Index '{INDEX_NAME}' already exists. Skipping creation.")
+        return
+
+    print(f"[*] Creating index '{INDEX_NAME}' with k-NN vector mapping...")
+    
+    index_body = {
+        "settings": {
+            "index.knn": True # This is mandatory to enable the vector search engine
+        },
+        "mappings": {
+            "properties": {
+                "embedding_vector": {
+                    "type": "knn_vector",
+                    "dimension": 1024, # Matches the Titan v2 output
+                    "method": {
+                        "name": "hnsw",             # Hierarchical Navigable Small World (fast search algorithm)
+                        "engine": "nmslib",         # The underlying library handling the vectors
+                        "space_type": "cosinesimil" # How similarity is measured between vectors
+                    }
+                },
+                "text_content": {
+                    "type": "text"
+                },
+                "source": {
+                    "type": "keyword" # Keyword is better for exact-match filtering later
+                },
+                "start_index": {
+                    "type": "integer"
+                }
+            }
+        }
+    }
+    
+    try:
+        response = os_client.indices.create(index=INDEX_NAME, body=index_body)
+        print(f"      [+] Index created successfully: {response}")
+    except Exception as e:
+        print(f"      [!] Failed to create index: {e}")
+
 if __name__ == "__main__":
+    setup_opensearch_index()
     process_ingestion_folder()
