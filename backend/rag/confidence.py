@@ -131,13 +131,15 @@ def _citation_coverage(answer: str, retrieved: list[RetrievedChunk], top_k: int)
     The LLM is instructed to use citations like [1], [2], [3] etc.
     This function counts how many of those markers appear in the answer text.
 
-    Example:
-        If we retrieved 5 chunks and the answer contains [1], [3], [4]:
-        → 3 out of 5 cited → coverage = 0.60
-
-    Why this matters:
-        If the LLM cited multiple sources, it cross-referenced information,
-        which generally means a more reliable answer.
+    We do not heavily penalize the LLM if it only needed 1 source to answer fully:
+      - 0 citations  = 0.0
+      - 1 citation   = 0.8
+      - 2+ citations = 1.0
     """
     cited = sum(1 for i in range(1, len(retrieved) + 1) if f"[{i}]" in answer)
-    return min(cited / max(top_k, 1), 1.0)
+    if cited >= 2:
+        return 1.0
+    elif cited == 1:
+        return 0.8
+    else:
+        return 0.0

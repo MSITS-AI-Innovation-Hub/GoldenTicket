@@ -31,7 +31,7 @@ backend/
 ## How It Works
 
 1. A user submits a question through the `/api/v1/chat/query` endpoint
-2. The system runs the question through a RAG pipeline (currently mocked for testing)
+2. The system runs the question through a RAG pipeline utilizing Amazon Bedrock and OpenSearch Serverless
 3. If the confidence score meets the threshold (≥ 0.70), the answer is returned with source citations
 4. If confidence is below threshold, the query is automatically escalated — a support ticket is created and the user is notified
 
@@ -110,8 +110,8 @@ curl http://localhost:8000/api/v1/tickets/
 - **Pydantic** — Request/response validation
 - **Uvicorn** — ASGI server
 - **boto3** — AWS S3 integration
-- **LangChain** — Document processing and RAG pipeline
-- **OpenSearch** — Vector database for document embeddings
+- **Amazon Bedrock** — Foundational models for Text Embeddings (Titan v2) and LLM (Converse API)
+- **Amazon OpenSearch Serverless** — Vector database for document embeddings
 
 ## Team
 

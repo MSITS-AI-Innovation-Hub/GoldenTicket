@@ -313,14 +313,15 @@ def ask(query: str, session_id: str | None = None, user_id: str = "anonymous") -
     # Check if the LLM's answer itself implies the user should contact IT
     implies_esc = _implies_escalation(answer)
 
-    # Step 8: Handle low confidence or implicit escalation
+    # Step 8: Handle low confidence or out of scope queries
+    # Ticketing should be driven by confidence score OR if the LLM states it cannot help.
     needs_user_info = False
     if needs_escalation or implies_esc:
         # Get current clarification count for this session
         current_count = _clarification_counts.get(session_id, 0)
         
-        # If the answer explicitly tells them to call support, skip clarification
-        # and immediately offer the ticket form.
+        # If confidence is low AND the answer explicitly tells them to call support,
+        # we can skip clarification and immediately offer the ticket form.
         if implies_esc:
             current_count = MAX_CLARIFICATION_ATTEMPTS + 1
         else:
