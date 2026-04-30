@@ -19,21 +19,15 @@ WHY IN-MEMORY?
 
 import logging
 from datetime import datetime, timezone
+from core.config import ESCALATION_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# The "database" — just a plain Python list that lives in server memory.
-# Every ticket is a dictionary stored here.
-# ---------------------------------------------------------------------------
+# The "database" — a plain Python list that lives in server memory.
 _ticket_store: list[dict] = []
 
-# A simple counter to generate unique ticket IDs like TKT-001, TKT-002, etc.
+# Counter for generating unique ticket IDs (TKT-0001, TKT-0002, etc.)
 _ticket_counter: int = 0
-
-# The confidence threshold: if the AI's confidence is BELOW this number,
-# we create a ticket. You can tune this value later.
-ESCALATION_THRESHOLD: float = 0.70
 
 
 def create_ticket(query: str, confidence_score: float, user_id: str = "anonymous") -> dict:

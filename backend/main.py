@@ -2,6 +2,7 @@ import os
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from dotenv import load_dotenv
 
 # 1. Load your local secrets immediately
@@ -57,7 +58,7 @@ async def root():
 
 # 6. Basic Health Check Endpoint
 @app.get("/health")
-def health_check():
+async def health_check():
     """A simple endpoint to verify the server is alive and functioning."""
     logger.info("Health check endpoint was pinged.")
     return {

@@ -18,7 +18,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Initialize the S3 client
-s3_client = boto3.client('s3', region_name=os.getenv('AWS_REGION'))  # Ensure AWS_REGION is set in your environment variables
+s3_client = boto3.client('s3', region_name=os.getenv('AWS_DEFAULT_REGION'))  # Ensure AWS_DEFAULT_REGION is set in your environment variables
 
 BUCKET_NAME = os.getenv("S3_BUCKET_NAME") # Get the bucket name from environment variables
 

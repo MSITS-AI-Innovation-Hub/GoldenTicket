@@ -6,8 +6,7 @@ Confidence scoring — composite score across three signals:
 """
 
 from .retriever import RetrievedChunk
-
-ESCALATION_THRESHOLD = 0.75
+from core.config import ESCALATION_THRESHOLD
 
 
 def compute_confidence(

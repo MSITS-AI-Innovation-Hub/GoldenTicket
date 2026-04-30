@@ -20,7 +20,8 @@ import logging
 from fastapi import APIRouter
 
 from api.schemas import ChatRequest, ChatResponse
-from services.ticketing import create_ticket, ESCALATION_THRESHOLD
+from services.ticketing import create_ticket
+from core.config import ESCALATION_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
