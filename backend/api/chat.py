@@ -3,25 +3,35 @@ Chat API Router — the main endpoint users interact with.
 
 HOW THIS FILE FITS IN THE SYSTEM:
     main.py  --(mounts this router at /api/v1/chat)--> chat.py
-    
-    When a user sends a POST to /api/v1/chat/query:
-      1. FastAPI validates the JSON body against ChatRequest (from schemas.py)
-      2. We call mock_rag_pipeline() to simulate an AI response
-      3. If the confidence is below the threshold, we call create_ticket() (from ticketing.py)
-      4. We return a ChatResponse with the answer, score, sources, and escalation info
 
-WHAT'S MOCK vs. REAL:
-    Right now, mock_rag_pipeline() returns hardcoded responses. Later, Nishat's team
-    will replace it with the actual RAG retrieval + LLM generation logic. The rest of
-    this file (the endpoint, escalation logic, schemas) stays exactly the same.
+ENDPOINTS:
+    POST /api/v1/chat/query
+        → Takes a user question, classifies intent, runs RAG if needed
+        → Returns answer (without confidence score — that's internal only)
+        → If confidence is low, returns needs_user_info=true
+
+    POST /api/v1/chat/escalate
+        → Takes user's name + email + the original query
+        → Creates a support ticket with contact info attached
+        → Returns ticket ID and confirmation message
+
+FLOW FOR LOW-CONFIDENCE ANSWERS:
+    1. User sends question → /query
+    2. Pipeline classifies as IT_HELPDESK, runs RAG, confidence < 0.70
+    3. Response includes needs_user_info=true
+    4. Frontend shows a form to collect name + email
+    5. User fills form → frontend calls /escalate
+    6. Ticket is created with real contact info
+    7. User sees "Your ticket TKT-XXXX has been created"
 """
 
 import logging
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from api.schemas import ChatRequest, ChatResponse
+from api.schemas import ChatRequest, ChatResponse, EscalateRequest, EscalateResponse
+from rag import pipeline
+from rag.pipeline import reset_clarification_count
 from services.ticketing import create_ticket
-from core.config import ESCALATION_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
@@ -32,143 +42,154 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# ---------------------------------------------------------------------------
-# MOCK RAG PIPELINE
-# This function simulates what the real AI pipeline will do:
-#   1. Take the user's question
-#   2. Search through IT documents for relevant chunks (retrieval)
-#   3. Feed those chunks + the question to an LLM (generation)
-#   4. Return the answer, a confidence score, and the sources used
-#
-# For now, it uses simple keyword matching to return canned responses.
-# This lets us test the ENTIRE flow (endpoint → confidence check → escalation)
-# without needing the actual AI components to be ready.
-# ---------------------------------------------------------------------------
-def mock_rag_pipeline(query: str) -> dict:
-    """
-    Simulates the RAG pipeline. Returns a dict with:
-        - answer (str)
-        - confidence_score (float)
-        - sources (list[str])
-    """
-    query_lower = query.lower()
-
-    # --- Simulated knowledge base responses ---
-    # Each "if" block represents a topic the system "knows" about.
-    # High confidence = the system found a strong match in the documents.
-
-    if "vpn" in query_lower or "remote access" in query_lower:
-        return {
-            "answer": (
-                "To connect to the MDA VPN: "
-                "1) Open the GlobalProtect client on your device. "
-                "2) Enter the portal address: vpn.ms.gov. "
-                "3) Log in with your state credentials. "
-                "If you experience connection issues, ensure your "
-                "client is updated to the latest version."
-            ),
-            "confidence_score": 0.92,
-            "sources": ["VPN_Setup_Guide.pdf - Page 3", "Remote_Access_SOP.pdf - Section 2.1"],
-        }
-
-    if "password" in query_lower and "reset" in query_lower:
-        return {
-            "answer": (
-                "To reset your password: "
-                "1) Visit https://passwordreset.ms.gov. "
-                "2) Enter your username and follow the verification steps. "
-                "3) Create a new password meeting the complexity requirements "
-                "(minimum 12 characters, at least one uppercase, one number, one special character). "
-                "Note: This assistant cannot reset passwords directly."
-            ),
-            "confidence_score": 0.88,
-            "sources": ["Password_Policy_2025.pdf - Section 4"],
-        }
-
-    if "email" in query_lower or "outlook" in query_lower:
-        return {
-            "answer": (
-                "For common Outlook issues: "
-                "1) Restart Outlook completely. "
-                "2) Clear the Outlook cache (File → Account Settings → Data Files). "
-                "3) Ensure your account profile is configured correctly. "
-                "If the issue persists, contact IT support for account-level troubleshooting."
-            ),
-            "confidence_score": 0.85,
-            "sources": ["Email_Troubleshooting_Guide.pdf - Page 7"],
-        }
-
-    if "printer" in query_lower or "print" in query_lower:
-        return {
-            "answer": (
-                "To add a network printer: "
-                "1) Open Settings → Printers & Scanners → Add a printer. "
-                "2) Select 'The printer I want isn't listed'. "
-                "3) Enter the printer's network path (e.g., \\\\printserver\\floor2-hp). "
-                "Contact your floor admin if you don't know the printer path."
-            ),
-            "confidence_score": 0.80,
-            "sources": ["Printer_Setup_Instructions.pdf"],
-        }
-
-    # --- LOW CONFIDENCE: Query doesn't match anything we "know" about ---
-    # This triggers the escalation/ticketing workflow.
-    return {
-        "answer": (
-            "I wasn't able to find a confident answer for your question "
-            "in the current IT documentation. Your query has been escalated "
-            "to the IT support team for manual review."
-        ),
-        "confidence_score": 0.35,
-        "sources": [],
-    }
-
-
-# ---------------------------------------------------------------------------
-# THE ACTUAL ENDPOINT
-# ---------------------------------------------------------------------------
 @router.post("/query", response_model=ChatResponse)
 async def chat_query(request: ChatRequest):
     """
-    Main chat endpoint. Accepts a user question, runs it through the
-    (mock) RAG pipeline, and returns a grounded response.
+    Main chat endpoint. Accepts a user question, classifies intent,
+    and runs the RAG pipeline if it's an IT question.
 
-    If the confidence score falls below the escalation threshold (0.70),
-    a mock support ticket is automatically created.
+    The pipeline handles:
+      - Intent classification (GREETING / OFF_TOPIC / IT_HELPDESK)
+      - Conversation memory (via session_id)
+      - OpenSearch vector search (finding relevant documents)
+      - Bedrock LLM generation (creating the answer)
+      - Confidence scoring (determining answer quality)
+
+    If the intent is GREETING or OFF_TOPIC, the response is instant
+    (no RAG pipeline, no ticket, no wasted API calls).
+
+    If the intent is IT_HELPDESK and confidence is low, the response
+    includes needs_user_info=true so the frontend can collect name/email.
     """
-    logger.info("Received query from user '%s': %s", request.user_id, request.query)
+    logger.info(
+        "Received query from user '%s' (session=%s): %s",
+        request.user_id,
+        request.session_id or "new",
+        request.query,
+    )
 
     # Step 1: Run the query through the RAG pipeline
-    rag_result = mock_rag_pipeline(request.query)
-
-    answer = rag_result["answer"]
-    confidence = rag_result["confidence_score"]
-    sources = rag_result["sources"]
-
-    # Step 2: Check confidence against the escalation threshold
-    is_escalated = confidence < ESCALATION_THRESHOLD
-    ticket_id = None
-
-    if is_escalated:
-        # Confidence is too low → create a support ticket
-        logger.warning(
-            "Low confidence (%.2f) for query from '%s'. Escalating to ticket system.",
-            confidence, request.user_id
-        )
-        ticket = create_ticket(
+    # (which now includes intent classification as its first step)
+    try:
+        rag_result = pipeline.ask(
             query=request.query,
-            confidence_score=confidence,
+            session_id=request.session_id,
             user_id=request.user_id,
         )
-        ticket_id = ticket["ticket_id"]
-    else:
-        logger.info("Confident response (%.2f). No escalation needed.", confidence)
+    except RuntimeError as e:
+        # Pipeline not initialized
+        logger.error("Pipeline error: %s", e)
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        # AWS credential errors, OpenSearch connection errors, etc.
+        error_msg = str(e)
+        logger.error("RAG pipeline failed: %s", error_msg)
 
-    # Step 3: Build and return the response
+        # Check for common AWS credential issues
+        if "security token" in error_msg.lower() or "credential" in error_msg.lower():
+            raise HTTPException(
+                status_code=503,
+                detail="AWS credentials have expired. Please refresh your session token in .env and restart the server.",
+            )
+        raise HTTPException(
+            status_code=500,
+            detail=f"An error occurred processing your question: {error_msg}",
+        )
+
+    # Step 2: Log based on intent and confidence
+    if rag_result.intent != "IT_HELPDESK":
+        logger.info(
+            "Non-IT intent (%s) for query from '%s'. No pipeline needed.",
+            rag_result.intent, request.user_id,
+        )
+    elif rag_result.needs_user_info:
+        logger.warning(
+            "Low confidence for IT query from '%s'. Requesting user info for escalation.",
+            request.user_id,
+        )
+    else:
+        logger.info(
+            "Confident response for IT query from '%s'. No escalation needed.",
+            request.user_id,
+        )
+
+    # Step 3: Build source list (just the source names)
+    sources = [c["source"] for c in rag_result.citations]
+
+    # Step 4: Build and return the response
+    # NOTE: confidence_score is NOT included in the response.
+    # It's an internal metric — users should never see it.
     return ChatResponse(
-        answer=answer,
-        confidence_score=confidence,
+        answer=rag_result.answer,
         sources=sources,
-        is_escalated=is_escalated,
-        ticket_id=ticket_id,
+        citations=rag_result.citations,
+        is_escalated=rag_result.escalated,
+        ticket_id=None,
+        session_id=rag_result.session_id,
+        intent=rag_result.intent,
+        needs_user_info=rag_result.needs_user_info,
     )
+
+
+@router.post("/escalate", response_model=EscalateResponse)
+async def escalate_query(request: EscalateRequest):
+    """
+    Create a support ticket after the user provides their contact info.
+
+    This endpoint is called by the frontend AFTER:
+      1. The /query endpoint returned needs_user_info=true
+      2. The frontend showed a form to collect name + email
+      3. The user filled in the form and clicked submit
+
+    Now we create the actual ticket with the user's contact info.
+    """
+    logger.info(
+        "Escalation request: user='%s' email='%s' query='%s'",
+        request.user_name, request.user_email, request.query[:60],
+    )
+
+    try:
+        # Fetch conversation history to attach to the ticket
+        # So the human agent knows what the bot and user already tried
+        history_objs = pipeline._memory.get_history(request.session_id)
+        conversation_history = "\n".join(
+            f"{'User' if m.role == 'user' else 'Assistant'}: {m.content}"
+            for m in history_objs
+        )
+
+        # Create the ticket with user contact info and chat history
+        ticket = create_ticket(
+            query=request.query,
+            user_id=request.user_id,
+            user_name=request.user_name,
+            user_email=request.user_email,
+            conversation_history=conversation_history,
+        )
+
+        ticket_id = ticket["ticket_id"]
+
+        confirmation_message = (
+            f"Your support ticket {ticket_id} has been created. "
+            f"A member of the IT team will reach out to you at {request.user_email}. "
+            f"Typical response time is within 4 business hours."
+        )
+
+        logger.info("Ticket %s created for user '%s'", ticket_id, request.user_name)
+
+        # Reset the clarification counter so future conversations
+        # in this session don't immediately escalate again
+        reset_clarification_count(request.session_id)
+
+        return EscalateResponse(
+            ticket_id=ticket_id,
+            message=confirmation_message,
+            user_name=request.user_name,
+            user_email=request.user_email,
+        )
+
+    except Exception as e:
+        logger.error("Failed to create escalation ticket: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create support ticket. Please try again or contact IT support directly.",
+        )
