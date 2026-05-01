@@ -8,8 +8,14 @@ PURPOSE:
     we simulate this by storing tickets in a simple in-memory Python list.
 
 HOW IT CONNECTS:
-    chat.py endpoint  --(calls)--> create_ticket()  --(stores into)--> _ticket_store
+    chat.py /escalate endpoint  --(calls)--> create_ticket()  --(stores into)--> _ticket_store
     tickets.py endpoint --(calls)--> get_all_tickets() --(reads from)--> _ticket_store
+
+CHANGES:
+    - create_ticket() now accepts user_name and user_email parameters
+    - These are collected from the frontend BEFORE ticket creation
+    - Removed confidence_score from the ticket (internal metric)
+    - Added user_name and user_email to the ticket dict
 
 WHY IN-MEMORY?
     It's the simplest approach for a demo. Tickets disappear when you restart the server,
@@ -19,26 +25,42 @@ WHY IN-MEMORY?
 
 import logging
 from datetime import datetime, timezone
-from core.config import ESCALATION_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
-# The "database" — a plain Python list that lives in server memory.
+# ---------------------------------------------------------------------------
+# The "database" — just a plain Python list that lives in server memory.
+# Every ticket is a dictionary stored here.
+# ---------------------------------------------------------------------------
 _ticket_store: list[dict] = []
 
-# Counter for generating unique ticket IDs (TKT-0001, TKT-0002, etc.)
+# A simple counter to generate unique ticket IDs like TKT-001, TKT-002, etc.
 _ticket_counter: int = 0
 
+# The confidence threshold: if the AI's confidence is BELOW this number,
+# we create a ticket. You can tune this value later.
+ESCALATION_THRESHOLD: float = 0.70  # Must match rag/confidence.py threshold
 
-def create_ticket(query: str, confidence_score: float, user_id: str = "anonymous") -> dict:
+
+def create_ticket(
+    query: str,
+    user_id: str = "anonymous",
+    user_name: str = "",
+    user_email: str = "",
+    confidence_score: float | None = None,
+    conversation_history: str = "",
+) -> dict:
     """
     Create a new mock support ticket.
 
     Args:
-        query:            The user's original question that the AI couldn't answer confidently.
-        confidence_score: The AI's confidence (0.0–1.0). We store this so a human reviewer
-                          can see HOW uncertain the AI was.
-        user_id:          Who asked the question.
+        query:                The user's original question that the AI couldn't answer confidently.
+        user_id:              Who asked the question (internal identifier).
+        user_name:            The user's full name (collected from the frontend form).
+        user_email:           The user's email address for follow-up (collected from the frontend form).
+        confidence_score:     Optional — the AI's confidence (0.0–1.0). Kept for internal/admin use
+                              but NOT shown to the end user.
+        conversation_history: Full transcript of the chat session to give the human agent context.
 
     Returns:
         A dictionary representing the created ticket (with its unique ID).
@@ -50,16 +72,22 @@ def create_ticket(query: str, confidence_score: float, user_id: str = "anonymous
         "ticket_id": f"TKT-{_ticket_counter:04d}",    # e.g., TKT-0001, TKT-0002
         "status": "open",
         "user_id": user_id,
+        "user_name": user_name,
+        "user_email": user_email,
         "query": query,
-        "confidence_score": confidence_score,
+        "conversation_history": conversation_history,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+
+    # Include confidence_score only if provided (for admin/internal dashboard)
+    if confidence_score is not None:
+        ticket["confidence_score"] = confidence_score
 
     _ticket_store.append(ticket)
 
     logger.info(
-        "Ticket created: %s | User: %s | Confidence: %.2f",
-        ticket["ticket_id"], user_id, confidence_score
+        "Ticket created: %s | User: %s (%s) | Email: %s",
+        ticket["ticket_id"], user_name or user_id, user_id, user_email or "N/A"
     )
 
     return ticket
@@ -79,3 +107,19 @@ def get_ticket_by_id(ticket_id: str) -> dict | None:
         if ticket["ticket_id"] == ticket_id:
             return ticket
     return None
+
+
+def has_open_ticket(user_id: str) -> bool:
+    """
+    Check if a user already has a ticket with an 'open' status.
+    Returns True if they do, False otherwise.
+    """
+    # If the user is anonymous, we shouldn't block them based on ID alone,
+    # but for this PoC, we assume user_id is passed correctly.
+    if user_id == "anonymous":
+        return False
+        
+    for ticket in _ticket_store:
+        if ticket.get("user_id") == user_id and ticket.get("status") == "open":
+            return True
+    return False
