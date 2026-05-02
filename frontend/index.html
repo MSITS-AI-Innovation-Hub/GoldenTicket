@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MDA IT Helpdesk</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <span class="logo-icon">🏛️</span>
+                    <span class="logo-text">MDA Helpdesk</span>
+                </div>
+            </div>
+            <button class="new-chat-btn" id="newChatBtn">
+                <span>+</span> New Chat
+            </button>
+            <div class="sidebar-info">
+                <div class="info-card">
+                    <h4>How it works</h4>
+                    <p>Ask any IT question. The AI searches internal MDA documentation and gives you a grounded answer with sources.</p>
+                </div>
+                <div class="info-card">
+                    <p><strong>Need more help?</strong> If I can't find the answer, I'll connect you with a human IT agent.</p>
+                </div>
+            </div>
+            <div class="sidebar-footer">
+                <span class="status-dot"></span>
+                <span>API: <span id="apiStatus">Checking...</span></span>
+            </div>
+        </aside>
+
+        <!-- Main Chat Area -->
+        <main class="chat-main">
+            <!-- Chat Header -->
+            <header class="chat-header">
+                <h1>MDA IT Helpdesk Assistant</h1>
+                <div class="session-badge" id="sessionBadge" title="Session ID">
+                    No active session
+                </div>
+            </header>
+
+            <!-- Messages Container -->
+            <div class="messages-container" id="messagesContainer">
+                <!-- Welcome message -->
+                <div class="welcome-message" id="welcomeMessage">
+                    <div class="welcome-icon">💬</div>
+                    <h2>How can I help you today?</h2>
+                    <p>Ask me anything about MDA IT — VPN, passwords, printers, email, and more.</p>
+                    <div class="suggestion-chips">
+                        <button class="chip" onclick="useSuggestion('How do I reset my password?')">🔑 Reset password</button>
+                        <button class="chip" onclick="useSuggestion('How do I connect to the VPN?')">🌐 VPN setup</button>
+                        <button class="chip" onclick="useSuggestion('My Outlook is not working')">📧 Email issues</button>
+                        <button class="chip" onclick="useSuggestion('How do I add a printer?')">🖨️ Printer setup</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="input-area">
+                <form id="chatForm" class="chat-form">
+                    <div class="input-wrapper">
+                        <textarea
+                            id="queryInput"
+                            placeholder="Type your IT question here..."
+                            rows="1"
+                            maxlength="500"
+                        ></textarea>
+                        <div class="input-footer">
+                            <span class="char-count"><span id="charCount">0</span>/500</span>
+                            <button type="submit" class="send-btn" id="sendBtn" disabled>
+                                <span class="send-icon">➤</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
