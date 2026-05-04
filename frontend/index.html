@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,14 +8,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    
+    <!-- Libraries for rendering Markdown securely -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.3/purify.min.js"></script>
 </head>
+
 <body>
     <div class="app-container">
         <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-header">
                 <div class="logo">
-                    <span class="logo-icon">🏛️</span>
+                    <img src="logo.png" alt="MDA Logo" class="logo-img">
                     <span class="logo-text">MDA Helpdesk</span>
                 </div>
             </div>
@@ -24,10 +30,12 @@
             <div class="sidebar-info">
                 <div class="info-card">
                     <h4>How it works</h4>
-                    <p>Ask any IT question. The AI searches internal MDA documentation and gives you a grounded answer with sources.</p>
+                    <p>Ask any IT question. The AI searches internal MDA documentation and gives you a grounded answer
+                        with sources.</p>
                 </div>
                 <div class="info-card">
-                    <p><strong>Need more help?</strong> If I can't find the answer, I'll connect you with a human IT agent.</p>
+                    <p><strong>Need more help?</strong> If I can't find the answer, I'll connect you with a human IT
+                        agent.</p>
                 </div>
             </div>
             <div class="sidebar-footer">
@@ -54,10 +62,14 @@
                     <h2>How can I help you today?</h2>
                     <p>Ask me anything about MDA IT — VPN, passwords, printers, email, and more.</p>
                     <div class="suggestion-chips">
-                        <button class="chip" onclick="useSuggestion('How do I reset my password?')">🔑 Reset password</button>
-                        <button class="chip" onclick="useSuggestion('How do I connect to the VPN?')">🌐 VPN setup</button>
-                        <button class="chip" onclick="useSuggestion('My Outlook is not working')">📧 Email issues</button>
-                        <button class="chip" onclick="useSuggestion('How do I add a printer?')">🖨️ Printer setup</button>
+                        <button class="chip" onclick="useSuggestion('How do I reset my password?')">🔑 Reset
+                            password</button>
+                        <button class="chip" onclick="useSuggestion('How do I connect to the VPN?')">🌐 VPN
+                            setup</button>
+                        <button class="chip" onclick="useSuggestion('My Outlook is not working')">📧 Email
+                            issues</button>
+                        <button class="chip" onclick="useSuggestion('How do I add a printer?')">🖨️ Printer
+                            setup</button>
                     </div>
                 </div>
             </div>
@@ -66,12 +78,8 @@
             <div class="input-area">
                 <form id="chatForm" class="chat-form">
                     <div class="input-wrapper">
-                        <textarea
-                            id="queryInput"
-                            placeholder="Type your IT question here..."
-                            rows="1"
-                            maxlength="500"
-                        ></textarea>
+                        <textarea id="queryInput" placeholder="Type your IT question here..." rows="1"
+                            maxlength="500"></textarea>
                         <div class="input-footer">
                             <span class="char-count"><span id="charCount">0</span>/500</span>
                             <button type="submit" class="send-btn" id="sendBtn" disabled>
@@ -84,6 +92,20 @@
         </main>
     </div>
 
+    <!-- Citation Modal -->
+    <div id="citationModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Document Source</h3>
+                <button class="modal-close" id="modalClose">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="modalText" class="modal-text-content"></div>
+            </div>
+        </div>
+    </div>
+
     <script src="app.js"></script>
 </body>
+
 </html>
