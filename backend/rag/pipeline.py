@@ -32,10 +32,10 @@ from typing import Optional
 
 from .confidence import build_ticket, compute_confidence, should_escalate
 from .intent import classify_intent
-from .llm import call_llm, generate_clarification, reformulate_query
+from .llm import call_llm, generate_clarification, reformulate_query, generate_issue_statement, is_duplicate_issue
 from .memory import ConversationMemory
 from .retriever import Retriever, RetrievedChunk
-from services.ticketing import has_open_ticket
+from services.ticketing import get_open_tickets, MAX_TICKETS_PER_USER
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,10 @@ _memory: Optional[ConversationMemory] = None
 # When a high-confidence response is given, the counter resets to 0.
 # This is separate from ConversationMemory because it's pipeline-specific state.
 _clarification_counts: dict[str, int] = {}
+
+# Temporarily stores the generated issue statement during escalation
+# so the /escalate endpoint can use it when creating the ticket.
+_pending_issue_statements: dict[str, str] = {}
 
 
 @dataclass
@@ -126,6 +130,34 @@ def initialize() -> bool:
     except Exception as e:
         logger.error("RAG pipeline initialization failed: %s", e, exc_info=True)
         return False
+
+
+def check_ticket_creation_eligibility(user_id: str, session_id: str, query: str) -> tuple[bool, str]:
+    """
+    Check if the user is eligible to create a ticket.
+    Validates against the maximum ticket limit and checks for duplicate issues.
+    """
+    open_tickets = get_open_tickets(user_id)
+    if len(open_tickets) >= MAX_TICKETS_PER_USER:
+        return False, (
+            "You have reached the maximum limit of 10 open support tickets with our IT team. "
+            "We are actively working on them and will reach out to you soon. "
+            "We cannot create more tickets for you at this time."
+        )
+        
+    history = _memory.get_history(session_id)
+    issue_statement = generate_issue_statement(history, query)
+    _pending_issue_statements[session_id] = issue_statement
+    
+    existing_issues = [t.get("issue_statement") for t in open_tickets if t.get("issue_statement")]
+    if existing_issues and is_duplicate_issue(issue_statement, existing_issues):
+        return False, (
+            "You already have an open support ticket for this specific issue. "
+            "We are actively working on it and will reach out to you soon. "
+            "We cannot create duplicate tickets at this time."
+        )
+        
+    return True, ""
 
 
 def _implies_escalation(answer: str) -> bool:
@@ -200,13 +232,9 @@ def ask(query: str, session_id: str | None = None, user_id: str = "anonymous") -
     if intent_result.intent == "ESCALATION":
         logger.info("Intent=ESCALATION for query='%s' — triggering ticketing", query[:40])
         
-        # 1. Prevent duplicate tickets
-        if has_open_ticket(user_id):
-            notice = (
-                "You already have an open support ticket with our IT team. "
-                "We are actively working on it and will reach out to you soon. "
-                "We cannot create duplicate tickets at this time."
-            )
+        # 1. Prevent exceeding ticket limit or duplicate tickets
+        is_eligible, notice = check_ticket_creation_eligibility(user_id, session_id, query)
+        if not is_eligible:
             _memory.add_user_message(session_id, query)
             _memory.add_assistant_message(session_id, notice)
             return RAGResponse(
@@ -350,7 +378,7 @@ def ask(query: str, session_id: str | None = None, user_id: str = "anonymous") -
 
             # Build citation list (still useful for context)
             citations = [
-                {"source": r.chunk.source, "snippet": r.chunk.content[:200]}
+                {"source": r.chunk.source, "snippet": r.chunk.content}
                 for r in retrieved
             ]
 
@@ -366,14 +394,10 @@ def ask(query: str, session_id: str | None = None, user_id: str = "anonymous") -
             )
         else:
             # ── ESCALATION MODE ──
-            # Check for duplicate tickets first
-            if has_open_ticket(user_id):
+            # Check for ticket limits and duplicate issues
+            is_eligible, escalation_notice = check_ticket_creation_eligibility(user_id, session_id, query)
+            if not is_eligible:
                 needs_user_info = False
-                escalation_notice = (
-                    "You already have an open support ticket with our IT team. "
-                    "We are actively working on it and will reach out to you soon. "
-                    "We cannot create duplicate tickets at this time."
-                )
             else:
                 needs_user_info = True
                 escalation_notice = (
@@ -417,7 +441,7 @@ def ask(query: str, session_id: str | None = None, user_id: str = "anonymous") -
 
     # Step 10: Build citation list for the response
     citations = [
-        {"source": r.chunk.source, "snippet": r.chunk.content[:200]}
+        {"source": r.chunk.source, "snippet": r.chunk.content}
         for r in retrieved
     ]
 
