@@ -20,6 +20,7 @@ const HEALTH_ENDPOINT = `${API_BASE}/health`;
 // ── State ────────────────────────────────────────────────────────────
 let sessionId = null;   // Will be set by the backend on first response
 let isLoading = false;  // Prevents sending while waiting for response
+let currentCitations = []; // Stores citations from the latest response
 
 // ── DOM Elements ─────────────────────────────────────────────────────
 const chatForm = document.getElementById("chatForm");
@@ -32,6 +33,107 @@ const sessionBadge = document.getElementById("sessionBadge");
 const newChatBtn = document.getElementById("newChatBtn");
 const apiStatus = document.getElementById("apiStatus");
 const statusDot = document.querySelector(".status-dot");
+
+// Modal Elements
+const citationModal = document.getElementById("citationModal");
+const modalTitle = document.getElementById("modalTitle");
+const modalText = document.getElementById("modalText");
+const modalClose = document.getElementById("modalClose");
+
+// ── Modal Handling ───────────────────────────────────────────────────
+if (modalClose) {
+    modalClose.addEventListener("click", () => {
+        citationModal.classList.remove("active");
+    });
+}
+
+if (citationModal) {
+    citationModal.addEventListener("click", (e) => {
+        if (e.target === citationModal) {
+            citationModal.classList.remove("active");
+        }
+    });
+}
+
+window.showCitation = async function(index) {
+    if (!citationModal || !modalTitle || !modalText) return;
+    
+    const citation = currentCitations[index];
+    if (!citation) return;
+
+    const { source, snippet } = citation;
+    modalTitle.textContent = `Source: ${source}`;
+    modalText.innerHTML = "Loading full document... <span class='status-dot' style='background: var(--warning);'></span>";
+    citationModal.classList.add("active");
+
+    // Extract only the filename from the source path
+    const filename = source.split('/').pop();
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/v1/chat/document/${encodeURIComponent(filename)}`);
+        if (!response.ok) throw new Error("Failed to fetch document");
+        
+        const data = await response.json();
+        const fullText = data.content;
+
+        // Clean the snippet to get reliable search tokens
+        const tokens = snippet.trim()
+            .replace(/[^\w\s]/g, ' ')
+            .split(/\s+/)
+            .filter(t => t.length >= 3);
+            
+        if (tokens.length === 0) {
+            tokens.push(...snippet.trim().split(/\s+/).filter(t => t.length > 0));
+        }
+
+        const escapedTokens = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        
+        let match = null;
+        // Optimized attempts: avoid overly broad gap patterns that cause backtracking
+        const attempts = [
+            { count: 10, gap: '[\\s\\W]+' },
+            { count: 6,  gap: '[\\s\\W]+' },
+            { count: 4,  gap: '[\\s\\S]{0,100}?' } // Limited gap for safety
+        ];
+
+        for (const attempt of attempts) {
+            if (tokens.length < attempt.count) continue;
+            try {
+                const pattern = escapedTokens.slice(0, attempt.count).join(attempt.gap);
+                const regex = new RegExp(pattern, 'i');
+                const m = fullText.match(regex);
+                if (m) {
+                    match = m;
+                    break;
+                }
+            } catch (e) { continue; }
+        }
+        
+        if (match) {
+            const before = fullText.substring(0, match.index);
+            const matchedText = match[0];
+            const after = fullText.substring(match.index + matchedText.length);
+                
+            modalText.innerHTML = escapeHtml(before) + 
+                "<mark id='highlighted-snippet'>" + escapeHtml(matchedText) + "</mark>" + 
+                escapeHtml(after);
+                
+            setTimeout(() => {
+                const mark = document.getElementById('highlighted-snippet');
+                if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        } else {
+            modalText.textContent = fullText;
+            const notice = document.createElement("div");
+            notice.className = "notice warning";
+            notice.textContent = "⚠️ Could not auto-highlight snippet due to text formatting differences.";
+            modalText.prepend(notice);
+        }
+    } catch (error) {
+        console.error("Error fetching document:", error);
+        modalText.textContent = `Could not load full document locally. Showing the snippet instead:\n\n${snippet}`;
+    }
+};
 
 // ── Health Check ─────────────────────────────────────────────────────
 async function checkHealth() {
@@ -205,10 +307,20 @@ function addAssistantMessage(data) {
     const div = document.createElement("div");
     div.className = "message assistant";
 
-    // Build sources list (only for IT_HELPDESK responses that have sources)
-    const sourceTags = (data.sources || [])
-        .map(s => `<span class="meta-tag source">📄 ${escapeHtml(s)}</span>`)
-        .join("");
+    // Build sources list
+    let sourceTags = "";
+    if (data.citations && data.citations.length > 0) {
+        // Store citations globally so showCitation can access them by index
+        currentCitations = data.citations;
+        sourceTags = data.citations.map((c, i) => {
+            return `<button class="meta-tag source" onclick="showCitation(${i})">📄 ${escapeHtml(c.source)}</button>`;
+        }).join("");
+    } else {
+        // Fallback to legacy sources array
+        sourceTags = (data.sources || [])
+            .map(s => `<span class="meta-tag source">📄 ${escapeHtml(s)}</span>`)
+            .join("");
+    }
 
     // Build the meta section — NO confidence score shown to users
     const metaHtml = sourceTags
@@ -351,7 +463,19 @@ function escapeHtml(text) {
 }
 
 function formatAnswer(text) {
-    // Convert \n to <br> for line breaks
+    // Render Markdown if available
+    if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
+        // Configure marked to use GitHub Flavored Markdown
+        marked.setOptions({
+            gfm: true,
+            breaks: true
+        });
+        const rawHtml = marked.parse(text);
+        // Sanitize the HTML and wrap in our markdown-body class
+        return `<div class="markdown-body">${DOMPurify.sanitize(rawHtml)}</div>`;
+    }
+    
+    // Fallback: Convert \n to <br> for line breaks
     return escapeHtml(text).replace(/\n/g, "<br>");
 }
 
