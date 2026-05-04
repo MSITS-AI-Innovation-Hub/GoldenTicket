@@ -26,7 +26,11 @@ FLOW FOR LOW-CONFIDENCE ANSWERS:
 """
 
 import logging
+import os
+import io
+import boto3
 from fastapi import APIRouter, HTTPException
+from docx import Document
 
 from api.schemas import ChatRequest, ChatResponse, EscalateRequest, EscalateResponse
 from rag import pipeline
@@ -157,6 +161,9 @@ async def escalate_query(request: EscalateRequest):
             for m in history_objs
         )
 
+        # Get the issue statement if we saved it during the pipeline run
+        issue_statement = pipeline._pending_issue_statements.pop(request.session_id, "")
+
         # Create the ticket with user contact info and chat history
         ticket = create_ticket(
             query=request.query,
@@ -164,6 +171,7 @@ async def escalate_query(request: EscalateRequest):
             user_name=request.user_name,
             user_email=request.user_email,
             conversation_history=conversation_history,
+            issue_statement=issue_statement,
         )
 
         ticket_id = ticket["ticket_id"]
@@ -193,3 +201,64 @@ async def escalate_query(request: EscalateRequest):
             status_code=500,
             detail="Failed to create support ticket. Please try again or contact IT support directly.",
         )
+
+
+@router.get("/document/{filename}")
+async def get_raw_document(filename: str):
+    """
+    Fetch the original raw document text locally from the raw folder.
+    """
+    logger.info("--- DOCUMENT FETCH START ---")
+    logger.info("Requested filename: %s", filename)
+    
+    base_name = os.path.splitext(filename)[0]
+    
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(os.path.dirname(script_dir))
+    
+    # Define search directories based on user feedback and system discovery
+    search_dirs = [
+        # 1. Standard repo locations
+        os.path.join(project_root, "backend", "data_manage", "data", "raw"),
+        os.path.join(project_root, "data", "raw"),
+        os.path.join(project_root, "backend", "data", "raw"),
+        # 2. Known location on this specific machine
+        "/home/sujjal-chapagain/Documents/ITS_PROJECT/Fw_ MDA IT Helpdesk Files",
+        # 3. Relative to project root
+        os.path.join(project_root, "backend", "data_manage", "raw"),
+    ]
+    
+    file_path = None
+    # Optimized search: only check if files exist, avoid expensive os.listdir
+    for directory in search_dirs:
+        if not os.path.exists(directory):
+            continue
+        for ext in [".docx", ".pdf", ".txt"]:
+            target = os.path.join(directory, f"{base_name}{ext}")
+            if os.path.exists(target):
+                file_path = target
+                break
+        if file_path: break
+
+    if not file_path:
+        logger.error("Document '%s' NOT FOUND. Searched in: %s", base_name, search_dirs)
+        raise HTTPException(
+            status_code=404, 
+            detail=f"File '{base_name}' not found. Please ensure it is in one of the searched directories."
+        )
+
+    logger.info("SUCCESS: Found document at: %s", file_path)
+    try:
+        if file_path.lower().endswith(".docx"):
+            doc = Document(file_path)
+            full_text = []
+            for para in doc.paragraphs:
+                if para.text.strip():
+                    full_text.append(para.text)
+            return {"content": "\n\n".join(full_text)}
+        else:
+            with open(file_path, "r", encoding="utf-8") as f:
+                return {"content": f.read()}
+    except Exception as e:
+        logger.error("Error fetching/parsing document %s: %s", file_path, e)
+        raise HTTPException(status_code=500, detail="Error parsing document.")
