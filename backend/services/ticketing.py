@@ -49,6 +49,7 @@ def create_ticket(
     user_email: str = "",
     confidence_score: float | None = None,
     conversation_history: str = "",
+    issue_statement: str = "",
 ) -> dict:
     """
     Create a new mock support ticket.
@@ -61,6 +62,7 @@ def create_ticket(
         confidence_score:     Optional — the AI's confidence (0.0–1.0). Kept for internal/admin use
                               but NOT shown to the end user.
         conversation_history: Full transcript of the chat session to give the human agent context.
+        issue_statement:      AI-generated summary of the problem to prevent duplicates.
 
     Returns:
         A dictionary representing the created ticket (with its unique ID).
@@ -76,6 +78,7 @@ def create_ticket(
         "user_email": user_email,
         "query": query,
         "conversation_history": conversation_history,
+        "issue_statement": issue_statement,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -109,17 +112,13 @@ def get_ticket_by_id(ticket_id: str) -> dict | None:
     return None
 
 
-def has_open_ticket(user_id: str) -> bool:
+MAX_TICKETS_PER_USER = 10
+
+def get_open_tickets(user_id: str) -> list[dict]:
     """
-    Check if a user already has a ticket with an 'open' status.
-    Returns True if they do, False otherwise.
+    Return a list of all 'open' tickets for a given user.
     """
-    # If the user is anonymous, we shouldn't block them based on ID alone,
-    # but for this PoC, we assume user_id is passed correctly.
     if user_id == "anonymous":
-        return False
+        return []
         
-    for ticket in _ticket_store:
-        if ticket.get("user_id") == user_id and ticket.get("status") == "open":
-            return True
-    return False
+    return [ticket for ticket in _ticket_store if ticket.get("user_id") == user_id and ticket.get("status") == "open"]
