@@ -84,7 +84,6 @@ OFF_TOPIC_RESPONSE = (
     "I'm the MDA IT Helpdesk Assistant — I can only help with IT-related questions. "
     "Try asking me things like:\n"
     "• How do I reset my password?\n"
-    "• How do I connect to the VPN?\n"
     "• My Outlook is not working\n"
     "• How do I add a printer?"
 )
@@ -104,35 +103,15 @@ class IntentResult:
     response: str | None = None
 
 
+from .llm import get_llm
+
 def classify_intent(query: str, history: list = None) -> IntentResult:
     """
     Classify the user's message into GREETING, ESCALATION, OFF_TOPIC, or IT_HELPDESK.
-
-    Uses a lightweight LLM call with a small prompt. This is much cheaper
-    than running the full RAG pipeline (~150 tokens vs ~2000+ tokens).
-    It looks at the conversation history so it doesn't misclassify contextual
-    follow-ups (like answering 'b' to a multiple-choice question).
-
-    If the classification fails for any reason (API error, bad JSON, etc.),
-    we default to IT_HELPDESK so the pipeline handles it.
-
-    Args:
-        query: The user's raw message text
-        history: The conversation history (list of Message objects)
-
-    Returns:
-        An IntentResult with the classified intent and (for non-IT intents)
-        a pre-built response string.
     """
-    model_id = os.getenv("BEDROCK_MODEL_ID", DEFAULT_MODEL_ID)
-    region = os.getenv("AWS_DEFAULT_REGION", "us-east-2")
-
     try:
-        llm = ChatBedrock(
-            model_id=model_id,
-            region_name=region,
-            model_kwargs={"temperature": 0.0},  # Deterministic classification
-        )
+        # Use the singleton LLM client from llm.py
+        llm = get_llm()
 
         history_context = ""
         if history:
