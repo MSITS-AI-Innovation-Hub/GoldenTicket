@@ -5,7 +5,7 @@ import json  # For converting Python objects to JSON format
 import io  # For handling in-memory file operations
 import os  # For file and directory operations
 import shutil  # For high-level file operations like copying and moving files
-import core.config  # triggers load_dotenv() + logging setup (only the first time)
+# import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from datetime import datetime  # For timestamping the S3 keys
 from create_data_chunks import get_processed_chunks # Import the function to get processed chunks from create_data_chunks.py
 
@@ -53,11 +53,6 @@ def upload_chunks_to_s3(chunks, bucket):
 def main():
     chunks_to_upload = get_processed_chunks() #getting the processed chunks from create_data_chunks.py
     upload_chunks_to_s3(chunks_to_upload, BUCKET_NAME) #calling the upload function to upload the chunks to S3
-    if os.path.exists("data"):
-        shutil.rmtree("data")
-        print("Local data folder deleted successfully.")
-    else:   
-        print("Data folder does not exist.")
 
 if __name__ == "__main__":
     main()
