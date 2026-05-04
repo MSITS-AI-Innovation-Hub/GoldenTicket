@@ -1,7 +1,7 @@
 import os #importing os module to handle file paths and directories
 import re # Regular expression module for pattern matching in text processing
 import logging #importing logging module to handle logging
-import core.config  # triggers load_dotenv() + logging setup (only the first time)
+# import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from docx import Document
 
 from uploading_chunks_to_s3 import main as upload_s3_main # Importing the main function from uploading_chunks_to_s3.py to implement chunking then uploading chunks in S3 right after the cleaning process
