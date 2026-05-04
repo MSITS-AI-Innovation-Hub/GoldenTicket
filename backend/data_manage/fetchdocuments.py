@@ -1,7 +1,7 @@
 import boto3 #official AWS SDK for Python (Boto3) to interact with AWS services, including S3.
 import logging #for structured logging of the download process.
 import os #provides a way of using operating system dependent functionality, such as file and directory operations.
-import core.config  # triggers load_dotenv() + logging setup (only the first time)
+# from ../core import core.config  # triggers load_dotenv() + logging setup (only the first time)
 from clean_docs import main as clean_main
 
 logger = logging.getLogger(__name__)
