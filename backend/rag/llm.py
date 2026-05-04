@@ -34,6 +34,7 @@ WHY THIS ORDER MATTERS:
 
 import logging
 import os
+from typing import Optional
 
 from langchain_aws import ChatBedrock
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -153,21 +154,43 @@ def call_llm(
     Returns:
         Tuple of (answer_text, llm_self_score)
     """
-    model_id = os.getenv("BEDROCK_MODEL_ID", DEFAULT_MODEL_ID)
-    region = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+# Global singleton for the Bedrock LLM client to avoid expensive re-initialization
+_llm: Optional[ChatBedrock] = None
 
-    if history is None:
-        history = []
 
-    try:
-        # Create the Bedrock LLM client
-        # temperature=0.0 means "be as deterministic as possible"
-        # — same question + same context should give same answer
-        llm = ChatBedrock(
+def get_llm() -> ChatBedrock:
+    """
+    Returns the singleton Bedrock LLM client.
+    Initializes it on the first call.
+    """
+    global _llm
+    if _llm is None:
+        model_id = os.getenv("BEDROCK_MODEL_ID", DEFAULT_MODEL_ID)
+        region = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+        
+        logger.info("Initializing singleton Bedrock LLM client (model: %s)", model_id)
+        _llm = ChatBedrock(
             model_id=model_id,
             region_name=region,
             model_kwargs={"temperature": 0.0},
         )
+    return _llm
+
+
+def call_llm(
+    query: str,
+    retrieved: list[RetrievedChunk],
+    history: list[Message] | None = None,
+) -> tuple[str, float]:
+    """
+    Call the Bedrock LLM and return (answer_text, llm_self_score).
+    """
+    if history is None:
+        history = []
+
+    try:
+        # Use the singleton LLM client
+        llm = get_llm()
 
         # Build the two messages that get sent to the LLM
         messages = [
@@ -279,11 +302,7 @@ def reformulate_query(query: str, history: list[Message]) -> str:
     )
 
     try:
-        llm = ChatBedrock(
-            model_id=model_id,
-            region_name=region,
-            model_kwargs={"temperature": 0.0},
-        )
+        llm = get_llm()
         response = llm.invoke([HumanMessage(content=reformulate_prompt)])
         reformulated = response.content.strip()
 
@@ -369,11 +388,10 @@ def generate_clarification(
         history = []
 
     try:
-        llm = ChatBedrock(
-            model_id=model_id,
-            region_name=region,
-            model_kwargs={"temperature": 0.3},  # Slight creativity for natural questions
-        )
+        # We use the same LLM client but with a slightly higher temperature 
+        # if needed for natural questions. Since the singleton is at temp 0,
+        # we'll stick to it for consistency and speed.
+        llm = get_llm()
 
         # Build context about what topics our docs cover
         topic_hints = []
@@ -458,3 +476,73 @@ def _fallback_clarification(attempt_number: int) -> str:
     ]
     idx = min(attempt_number - 1, len(fallbacks) - 1)
     return fallbacks[idx]
+
+
+def generate_issue_statement(history: list[Message], query: str) -> str:
+    """
+    Summarize the user's conversation into a concise 1-sentence issue statement.
+    This statement is stored in the ticket and used to prevent duplicate tickets.
+    """
+    model_id = os.getenv("BEDROCK_MODEL_ID", DEFAULT_MODEL_ID)
+    region = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+
+    history_text = "\n".join(
+        f"{'User' if m.role == 'user' else 'Assistant'}: {m.content}"
+        for m in history[-6:]
+    )
+
+    prompt = (
+        "You are an IT Helpdesk Assistant. Summarize the following conversation and "
+        "the final user message into a single, concise sentence that describes the user's "
+        "core IT problem or request. This will be used as the 'Issue Statement' for a support ticket.\n\n"
+        "RULES:\n"
+        "- Respond ONLY with the single sentence issue statement.\n"
+        "- Do not include greetings, introductions, or extraneous text.\n\n"
+        f"Conversation history:\n{history_text}\n\n"
+        f"Final user message: {query}\n\n"
+        "Issue Statement:"
+    )
+
+    try:
+        llm = get_llm()
+        response = llm.invoke([HumanMessage(content=prompt)])
+        issue = response.content.strip()
+        return issue if len(issue) > 5 else query
+    except Exception as e:
+        logger.warning("Issue statement generation failed: %s", e)
+        return query
+
+
+def is_duplicate_issue(new_issue: str, existing_issues: list[str]) -> bool:
+    """
+    Check if the new_issue is semantically identical or refers to the exact same problem
+    as any of the existing_issues.
+    """
+    if not existing_issues:
+        return False
+        
+    model_id = os.getenv("BEDROCK_MODEL_ID", DEFAULT_MODEL_ID)
+    region = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+    
+    issues_list_text = "\n".join(f"- {issue}" for issue in existing_issues)
+    
+    prompt = (
+        "You are an IT Support Analyst duplicate-detection system. "
+        "Determine if the 'New Issue' describes the EXACT SAME core IT problem as any of the 'Existing Issues'.\n\n"
+        "RULES:\n"
+        "- If it is the exact same problem, respond ONLY with 'TRUE'.\n"
+        "- If it is a different problem, or you are unsure, respond ONLY with 'FALSE'.\n"
+        "- Do not provide any explanation.\n\n"
+        f"Existing Issues:\n{issues_list_text}\n\n"
+        f"New Issue:\n{new_issue}\n\n"
+        "Is Duplicate (TRUE/FALSE):"
+    )
+
+    try:
+        llm = get_llm()
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content.strip().upper()
+        return "TRUE" in result
+    except Exception as e:
+        logger.warning("Duplicate issue detection failed: %s", e)
+        return False
