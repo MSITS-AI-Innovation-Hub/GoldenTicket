@@ -12,6 +12,8 @@ RAW_DIR = 'data/raw' # Directory containing raw documents fetched from S3
 CLEANED_DIR = 'data/cleaned' # Directory to store cleaned documents
 
 def clean_text(text): #function to clean text by removing extra whitespace and newlines
+    if text is None:
+        return ""
     
     text = text.replace('“', '"').replace('”', '"').replace("‘", "'").replace("’", "'") #Replace weird smart quotes and apostrophes with standard ones
     text = re.sub(r'[^\x00-\x7F]+', ' ', text) # Remove non-ASCII characters
@@ -37,8 +39,9 @@ def process_documents(): #processing the raw documents
                     doc = Document(raw_file_path) # Load the .docx file using python-docx
                     full_text = [] # List to hold the cleaned paragraphs
                     for para in doc.paragraphs:
-                        if para.text.strip(): # Ignore completely empty paragraphs
-                            full_text.append(para.text) # Append the paragraph text to the list
+                        text = para.text or ""  # Ensure text is a string
+                        if text.strip(): # Ignore completely empty paragraphs
+                            full_text.append(text) # Append the paragraph text to the list
                     
                     
                     combined_text = " ".join(full_text) # Join all paragraphs into one giant string

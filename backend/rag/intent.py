@@ -84,8 +84,8 @@ OFF_TOPIC_RESPONSE = (
     "I'm the MDA IT Helpdesk Assistant — I can only help with IT-related questions. "
     "Try asking me things like:\n"
     "• How do I reset my password?\n"
-    "• My Outlook is not working\n"
-    "• How do I add a printer?"
+    "• How to restore ScanSnap Connection\n"
+    "• How to update docking station firmware"
 )
 
 
