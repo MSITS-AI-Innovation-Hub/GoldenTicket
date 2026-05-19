@@ -45,6 +45,7 @@ def create_ticket(
     user_email: str = "",
     confidence_score: float | None = None,
     conversation_history: str = "",
+    issue_statement: str = "",
 ) -> dict:
     """
     Create a new mock support ticket.
@@ -72,6 +73,7 @@ def create_ticket(
         "user_email": user_email,
         "query": query,
         "conversation_history": conversation_history,
+        "issue_statement": issue_statement,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -105,13 +107,14 @@ def get_ticket_by_id(ticket_id: str) -> dict | None:
     return None
 
 
+MAX_TICKETS_PER_USER = 10
+
+
 def has_open_ticket(user_id: str) -> bool:
     """
     Check if a user already has a ticket with an 'open' status.
     Returns True if they do, False otherwise.
     """
-    # If the user is anonymous, we shouldn't block them based on ID alone,
-    # but for this PoC, we assume user_id is passed correctly.
     if user_id == "anonymous":
         return False
         
@@ -119,3 +122,14 @@ def has_open_ticket(user_id: str) -> bool:
         if ticket.get("user_id") == user_id and ticket.get("status") == "open":
             return True
     return False
+
+
+def get_open_tickets(user_id: str) -> list[dict]:
+    """
+    Return a list of all 'open' tickets for a given user.
+    Used by pipeline.py to check ticket limits and detect duplicates.
+    """
+    if user_id == "anonymous":
+        return []
+        
+    return [ticket for ticket in _ticket_store if ticket.get("user_id") == user_id and ticket.get("status") == "open"]
